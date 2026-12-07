@@ -28,7 +28,11 @@ def test_repository_persists_candidates(tmp_path):
     datetime.fromisoformat(loaded[0].created_at)
 
 
-def test_candidate_creation_timestamp_migrates_existing_database_and_is_preserved(tmp_path):
+def test_candidate_creation_timestamp_migrates_existing_database_and_is_preserved(
+    tmp_path,
+    monkeypatch,
+):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     db_path = tmp_path / "existing-candidates.db"
     with sqlite3.connect(db_path) as connection:
         connection.execute(
