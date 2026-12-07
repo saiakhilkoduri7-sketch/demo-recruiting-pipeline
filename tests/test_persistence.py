@@ -1,3 +1,6 @@
+import sqlite3
+from datetime import datetime, timezone
+
 from app.database import CandidateRepository
 from app.services import CandidateProfile, JobRequirement, RankedMatch
 
@@ -21,6 +24,48 @@ def test_repository_persists_candidates(tmp_path):
     assert len(loaded) == 1
     assert loaded[0].email == "alice@example.com"
     assert loaded[0].skills == ["Python", "FastAPI", "PostgreSQL"]
+    assert loaded[0].created_at is not None
+    datetime.fromisoformat(loaded[0].created_at)
+
+
+def test_candidate_creation_timestamp_migrates_existing_database_and_is_preserved(tmp_path):
+    db_path = tmp_path / "existing-candidates.db"
+    with sqlite3.connect(db_path) as connection:
+        connection.execute(
+            """
+            CREATE TABLE candidates (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT,
+                phone TEXT,
+                resume_text TEXT,
+                skills TEXT,
+                experience_years INTEGER
+            )
+            """
+        )
+        connection.execute(
+            "INSERT INTO candidates (id, name) VALUES (?, ?)",
+            ("existing", "Existing Candidate"),
+        )
+
+    repository = CandidateRepository(db_path=str(db_path))
+    existing = repository.list_candidates()[0]
+    assert existing.created_at is None
+
+    repository.save_candidate(CandidateProfile(id="new", name="New Candidate"))
+    new_candidate = next(
+        candidate for candidate in repository.list_candidates() if candidate.id == "new"
+    )
+    created_at = new_candidate.created_at
+    assert created_at is not None
+    assert datetime.fromisoformat(created_at).tzinfo == timezone.utc
+
+    repository.save_candidate(CandidateProfile(id="new", name="Updated Candidate"))
+    updated_candidate = next(
+        candidate for candidate in repository.list_candidates() if candidate.id == "new"
+    )
+    assert updated_candidate.created_at == created_at
 
 
 def test_repository_persists_and_deletes_original_candidate_resumes(tmp_path):

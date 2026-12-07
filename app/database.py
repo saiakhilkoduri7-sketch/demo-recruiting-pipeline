@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from datetime import datetime, timezone
 from typing import List
 
 try:
@@ -53,9 +54,13 @@ class CandidateRepository:
                             phone TEXT,
                             resume_text TEXT,
                             skills TEXT,
-                            experience_years INTEGER
+                            experience_years INTEGER,
+                            created_at TIMESTAMPTZ
                         )
                         """
+                    )
+                    cur.execute(
+                        "ALTER TABLE candidates ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ"
                     )
                     cur.execute(
                         """
@@ -101,10 +106,16 @@ class CandidateRepository:
                     phone TEXT,
                     resume_text TEXT,
                     skills TEXT,
-                    experience_years INTEGER
+                    experience_years INTEGER,
+                    created_at TEXT
                 )
                 """
             )
+            candidate_columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(candidates)")
+            }
+            if "created_at" not in candidate_columns:
+                conn.execute("ALTER TABLE candidates ADD COLUMN created_at TEXT")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS jobs (
@@ -139,6 +150,13 @@ class CandidateRepository:
             conn.commit()
 
     def _row_to_candidate(self, row: tuple) -> CandidateProfile:
+        created_at = row[7]
+        if created_at is not None:
+            if not isinstance(created_at, datetime):
+                created_at = datetime.fromisoformat(str(created_at))
+            if created_at.tzinfo is None:
+                created_at = created_at.replace(tzinfo=timezone.utc)
+
         return CandidateProfile(
             id=row[0],
             name=row[1],
@@ -147,6 +165,7 @@ class CandidateRepository:
             resume_text=row[4],
             skills=json.loads(row[5]) if row[5] else [],
             experience_years=row[6],
+            created_at=created_at.isoformat() if created_at else None,
         )
 
     def _row_to_job(self, row: tuple) -> JobRequirement:
@@ -173,8 +192,10 @@ class CandidateRepository:
                 with conn.cursor() as cur:
                     cur.execute(
                         """
-                        INSERT INTO candidates (id, name, email, phone, resume_text, skills, experience_years)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        INSERT INTO candidates (
+                            id, name, email, phone, resume_text, skills, experience_years, created_at
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
                         ON CONFLICT (id)
                         DO UPDATE SET
                             name = EXCLUDED.name,
@@ -224,8 +245,8 @@ class CandidateRepository:
             conn.execute(
                 """
                 INSERT INTO candidates (
-                    id, name, email, phone, resume_text, skills, experience_years
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    id, name, email, phone, resume_text, skills, experience_years, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                 ON CONFLICT(id) DO UPDATE SET
                     name = excluded.name,
                     email = excluded.email,
@@ -419,14 +440,14 @@ class CandidateRepository:
             with self._connect_postgres() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT id, name, email, phone, resume_text, skills, experience_years FROM candidates"
+                        "SELECT id, name, email, phone, resume_text, skills, experience_years, created_at FROM candidates"
                     )
                     rows = cur.fetchall()
             return [self._row_to_candidate(row) for row in rows]
 
         with self._connect_sqlite() as conn:
             rows = conn.execute(
-                "SELECT id, name, email, phone, resume_text, skills, experience_years FROM candidates"
+                "SELECT id, name, email, phone, resume_text, skills, experience_years, created_at FROM candidates"
             ).fetchall()
         return [self._row_to_candidate(row) for row in rows]
 

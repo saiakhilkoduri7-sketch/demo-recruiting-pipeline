@@ -14,6 +14,7 @@ class CandidateProfile:
     resume_text: str = ""
     skills: List[str] = field(default_factory=list)
     experience_years: int | None = None
+    created_at: str | None = None
 
 
 @dataclass

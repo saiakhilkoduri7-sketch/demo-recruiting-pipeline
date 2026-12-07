@@ -171,6 +171,7 @@
       .person-cell { display: flex; align-items: center; gap: 9px; min-width: 135px; }
       .avatar { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: var(--mint); color: var(--forest); font-size: 10px; font-weight: 800; }
       .person-name { font-weight: 700; }
+      .new-badge { display: inline-flex; margin-left: 6px; padding: 2px 5px; border-radius: 3px; background: #e7f2dc; color: #476322; font-size: 9px; font-weight: 800; letter-spacing: .4px; vertical-align: middle; }
       .score-pill { display: inline-flex; min-width: 52px; align-items: center; justify-content: center; padding: 5px 7px; border-radius: 3px; background: #edf5d9; color: #476322; font-weight: 800; }
       .skill-list { display: flex; flex-wrap: wrap; gap: 4px; }
       .skill-tag { display: inline-block; padding: 4px 6px; border-radius: 3px; background: #eff3ef; color: #52625a; font-size: 10px; }
@@ -620,10 +621,16 @@
         const filtered = candidates.filter((candidate) => `${candidate.name} ${candidate.email}`.toLowerCase().includes(query));
         candidateRows.innerHTML = filtered.length ? filtered.map((candidate) => `
           <tr class="candidate-row ${candidate.id === activeCandidateId ? 'active' : ''}" data-candidate-row="${escapeHtml(candidate.id)}">
-            <td><div class="person-cell"><span class="avatar">${escapeHtml(initials(candidate.name))}</span><span><span class="person-name">${escapeHtml(candidate.name)}</span><span class="candidate-contact">${escapeHtml(candidate.email || 'Email not provided')}</span></span></div></td>
+            <td><div class="person-cell"><span class="avatar">${escapeHtml(initials(candidate.name))}</span><span><span class="person-name">${escapeHtml(candidate.name)}${isRecentlyAdded(candidate) ? '<span class="new-badge">NEW</span>' : ''}</span><span class="candidate-contact">${escapeHtml(candidate.email || 'Email not provided')}</span></span></div></td>
             <td><div class="skill-list">${(candidate.skills || []).slice(0, 3).map((skill) => `<span class="skill-tag">${escapeHtml(skill)}</span>`).join('') || '<span class="detail-empty">Not extracted</span>'}</div></td>
             <td><button class="text-button" type="button" data-delete-candidate="${escapeHtml(candidate.id)}">Remove</button></td>
           </tr>`).join('') : `<tr><td class="empty-cell" colspan="3">${query ? 'No candidates match that search.' : 'No candidates yet. Upload a resume to add someone.'}</td></tr>`;
+      }
+
+      function isRecentlyAdded(candidate) {
+          const createdAt = Date.parse(candidate.created_at || '');
+          const age = Date.now() - createdAt;
+          return Number.isFinite(createdAt) && age >= 0 && age < 7 * 24 * 60 * 60 * 1000;
       }
 
       async function loadCandidates() {

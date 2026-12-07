@@ -387,6 +387,7 @@ def list_candidates() -> list[dict]:
             "name": candidate.name,
             "email": candidate.email or "N/A",
             "skills": candidate.skills,
+            "created_at": candidate.created_at,
         }
         for candidate in repository.list_candidates()
     ]
@@ -404,6 +405,7 @@ def search_candidates(name: str = "") -> list[dict]:
                 "name": candidate.name,
                 "email": candidate.email or "N/A",
                 "skills": candidate.skills,
+                "created_at": candidate.created_at,
             }
             for candidate in candidates
         ]
@@ -418,6 +420,7 @@ def search_candidates(name: str = "") -> list[dict]:
             "name": candidate.name,
             "email": candidate.email or "N/A",
             "skills": candidate.skills,
+            "created_at": candidate.created_at,
         }
         for candidate in filtered
     ]
