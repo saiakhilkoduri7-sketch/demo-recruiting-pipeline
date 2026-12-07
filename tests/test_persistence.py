@@ -53,6 +53,15 @@ def test_candidate_creation_timestamp_migrates_existing_database_and_is_preserve
     existing = repository.list_candidates()[0]
     assert existing.created_at is None
 
+    repository.save_candidate(CandidateProfile(id="existing", name="Existing Candidate"))
+    refreshed_existing = next(
+        candidate
+        for candidate in repository.list_candidates()
+        if candidate.id == "existing"
+    )
+    assert refreshed_existing.created_at is not None
+    datetime.fromisoformat(refreshed_existing.created_at)
+
     repository.save_candidate(CandidateProfile(id="new", name="New Candidate"))
     new_candidate = next(
         candidate for candidate in repository.list_candidates() if candidate.id == "new"
@@ -66,6 +75,14 @@ def test_candidate_creation_timestamp_migrates_existing_database_and_is_preserve
         candidate for candidate in repository.list_candidates() if candidate.id == "new"
     )
     assert updated_candidate.created_at == created_at
+
+    repository.save_candidate(CandidateProfile(id="existing", name="Existing Candidate"))
+    refreshed_again = next(
+        candidate
+        for candidate in repository.list_candidates()
+        if candidate.id == "existing"
+    )
+    assert refreshed_again.created_at == refreshed_existing.created_at
 
 
 def test_repository_persists_and_deletes_original_candidate_resumes(tmp_path):

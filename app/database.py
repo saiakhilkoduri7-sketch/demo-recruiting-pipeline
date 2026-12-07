@@ -203,7 +203,8 @@ class CandidateRepository:
                             phone = EXCLUDED.phone,
                             resume_text = EXCLUDED.resume_text,
                             skills = EXCLUDED.skills,
-                            experience_years = EXCLUDED.experience_years
+                            experience_years = EXCLUDED.experience_years,
+                            created_at = COALESCE(candidates.created_at, CURRENT_TIMESTAMP)
                         """,
                         (
                             candidate.id,
@@ -253,7 +254,8 @@ class CandidateRepository:
                     phone = excluded.phone,
                     resume_text = excluded.resume_text,
                     skills = excluded.skills,
-                    experience_years = excluded.experience_years
+                    experience_years = excluded.experience_years,
+                    created_at = COALESCE(candidates.created_at, CURRENT_TIMESTAMP)
                 """,
                 (
                     candidate.id,
