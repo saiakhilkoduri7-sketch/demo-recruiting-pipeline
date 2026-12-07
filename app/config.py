@@ -20,6 +20,9 @@ class Settings:
         self.admin_password = os.getenv("ADMIN_PASSWORD", "")
         self.database_url = os.getenv("DATABASE_URL", "").strip() or None
         self.outlook_shared_mailbox = os.getenv("OUTLOOK_SHARED_MAILBOX", "").strip()
+        self.graph_tenant_id = os.getenv("GRAPH_TENANT_ID", "").strip()
+        self.graph_client_id = os.getenv("GRAPH_CLIENT_ID", "").strip()
+        self.graph_client_secret = os.getenv("GRAPH_CLIENT_SECRET", "")
         self.graph_access_token = os.getenv("GRAPH_ACCESS_TOKEN", "").strip()
         self.google_client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
         self.google_client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()

@@ -96,7 +96,8 @@ decisions. Outlook mailbox variables are only needed when mailbox ingestion is e
 
 - Use environment variables for config and secrets
 - Set `DATABASE_URL` for PostgreSQL in production
-- Set `OUTLOOK_SHARED_MAILBOX` and `GRAPH_ACCESS_TOKEN`, then call `POST /mailbox/ingest` to import unread resumes from Outlook
+- Set `OUTLOOK_SHARED_MAILBOX`, `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, and `GRAPH_CLIENT_SECRET` in Render to let MSAL acquire Graph tokens automatically; `GRAPH_ACCESS_TOKEN` remains available as a legacy fallback
+- Keep all Outlook credentials in Render's environment configuration; do not commit secrets or access tokens to the repository
 - Configure Google OAuth to connect Gmail from the dashboard and manually import unread resume attachments
 - Agent 2 can call `POST /jobs/{job_id}/match-database` to rank candidates stored by Agent 1
 - Deploy behind Gunicorn + Uvicorn or Docker
@@ -115,9 +116,13 @@ each candidate into the configured database using the message ID as the stable c
 ```
 
 The mailbox address can be supplied in the request or configured with `OUTLOOK_SHARED_MAILBOX`.
-Keep the Graph token in the `GRAPH_ACCESS_TOKEN` environment variable. In Azure Entra ID, grant
-the application Microsoft Graph `Mail.Read` application permission and grant admin consent for
-the tenant. Agent 2 then calls:
+For automatic token acquisition, set `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, and the client secret
+**value** in `GRAPH_CLIENT_SECRET`. MSAL acquires and caches app-only tokens for Microsoft Graph.
+`GRAPH_ACCESS_TOKEN` and the optional request `access_token` are retained as legacy fallbacks when
+app credentials are not configured; prefer environment configuration and do not send secrets in
+request bodies.
+In Azure Entra ID, grant the application Microsoft Graph `Mail.Read` application permission and
+grant admin consent for the tenant. Agent 2 then calls:
 
 ```text
 POST /jobs/{job_id}/match-database

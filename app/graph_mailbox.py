@@ -1,13 +1,52 @@
 from __future__ import annotations
 
 import json
+from functools import lru_cache
+from threading import Lock
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from typing import Any, Callable, Dict, List
 
+import msal
+
 from app.email_ingestion import process_email_message
 from app.database import CandidateRepository
 from app.services import CandidateProfile
+
+
+class GraphTokenError(RuntimeError):
+    def __init__(self, error_code: str):
+        self.error_code = error_code
+        super().__init__(f"Microsoft Graph token acquisition failed ({error_code}).")
+
+
+class GraphTokenProvider:
+    def __init__(self, tenant_id: str, client_id: str, client_secret: str):
+        self._application = msal.ConfidentialClientApplication(
+            client_id=client_id,
+            authority=f"https://login.microsoftonline.com/{tenant_id}",
+            client_credential=client_secret,
+        )
+        self._lock = Lock()
+
+    def get_access_token(self) -> str:
+        with self._lock:
+            result = self._application.acquire_token_for_client(
+                scopes=["https://graph.microsoft.com/.default"]
+            )
+        access_token = result.get("access_token")
+        if access_token:
+            return access_token
+        raise GraphTokenError(str(result.get("error", "unknown_error")))
+
+
+@lru_cache(maxsize=1)
+def get_graph_token_provider(
+    tenant_id: str,
+    client_id: str,
+    client_secret: str,
+) -> GraphTokenProvider:
+    return GraphTokenProvider(tenant_id, client_id, client_secret)
 
 
 class GraphMailboxClient:

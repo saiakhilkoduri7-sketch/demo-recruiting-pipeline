@@ -19,7 +19,12 @@ from app import google_oauth
 from app.config import settings
 from app.database import CandidateRepository
 from app.demo_pipeline import _extract_resume_text, load_resume_candidates, run_demo_pipeline
-from app.graph_mailbox import GraphMailboxClient, ingest_mailbox_candidates
+from app.graph_mailbox import (
+    GraphMailboxClient,
+    GraphTokenError,
+    get_graph_token_provider,
+    ingest_mailbox_candidates,
+)
 from app.google_mailbox import GmailMailboxClient, GmailMailboxError, ingest_gmail_candidates
 from app.services import CandidateProfile, JobRequirement, RankedMatch, deduplicate_candidates, rank_candidates
 
@@ -326,11 +331,38 @@ def health() -> dict[str, str]:
 @app.post("/mailbox/ingest")
 def ingest_mailbox(request: MailboxIngestRequest) -> dict[str, int]:
     mailbox_address = request.mailbox_address or settings.outlook_shared_mailbox
-    access_token = request.access_token or settings.graph_access_token
-    if not mailbox_address.strip() or not access_token.strip():
-        raise HTTPException(status_code=400, detail="Mailbox address and Graph access token are required.")
+    if not mailbox_address.strip():
+        raise HTTPException(status_code=400, detail="A mailbox address is required.")
     if request.top < 1 or request.top > 100:
         raise HTTPException(status_code=400, detail="top must be between 1 and 100.")
+
+    graph_credentials = (
+        settings.graph_tenant_id,
+        settings.graph_client_id,
+        settings.graph_client_secret,
+    )
+    if any(graph_credentials) and not all(graph_credentials):
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Configure GRAPH_TENANT_ID, GRAPH_CLIENT_ID, and "
+                "GRAPH_CLIENT_SECRET together."
+            ),
+        )
+    if all(graph_credentials):
+        try:
+            access_token = get_graph_token_provider(*graph_credentials).get_access_token()
+        except GraphTokenError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+    else:
+        access_token = request.access_token or settings.graph_access_token
+    if not access_token.strip():
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Configure Microsoft Graph app credentials or set a legacy Graph access token."
+            ),
+        )
 
     repository = get_repository()
     client = GraphMailboxClient(access_token=access_token)

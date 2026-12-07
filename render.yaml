@@ -23,9 +23,15 @@ services:
       - key: TRUSTED_HOSTS
         value: talentmatch-ai-hy1n.onrender.com
       - key: OUTLOOK_SHARED_MAILBOX
-        value: ""
+        sync: false
+      - key: GRAPH_TENANT_ID
+        sync: false
+      - key: GRAPH_CLIENT_ID
+        sync: false
+      - key: GRAPH_CLIENT_SECRET
+        sync: false
       - key: GRAPH_ACCESS_TOKEN
-        value: ""
+        sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
