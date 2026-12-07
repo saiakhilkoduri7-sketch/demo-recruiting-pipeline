@@ -4,7 +4,7 @@ from app.graph_mailbox import GraphMailboxClient, extract_candidates_from_messag
 
 def test_graph_mailbox_client_fetches_enriched_messages():
     responses = {
-        "/users/jobs@intensify.com/messages?$top=10&$filter=isRead eq false": {
+        "/users/jobs@intensify.com/messages?$top=10&$filter=isRead%20eq%20false": {
             "value": [
                 {
                     "id": "msg-1",

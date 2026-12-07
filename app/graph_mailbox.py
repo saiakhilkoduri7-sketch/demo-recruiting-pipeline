@@ -34,7 +34,7 @@ class GraphMailboxClient:
             "Content-Type": "application/json",
         }
 
-        messages_path = f"/users/{mailbox_address}/messages?$top={top}&$filter=isRead eq false"
+        messages_path = f"/users/{mailbox_address}/messages?$top={top}&$filter=isRead%20eq%20false"
         messages_response = self.http_get_fn(messages_path, headers)
         messages = messages_response.get("value", [])
 
