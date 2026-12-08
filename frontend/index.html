@@ -630,7 +630,7 @@
       function isRecentlyAdded(candidate) {
           const createdAt = Date.parse(candidate.created_at || '');
           const age = Date.now() - createdAt;
-          return Number.isFinite(createdAt) && age >= 0 && age < 7 * 24 * 60 * 60 * 1000;
+          return Number.isFinite(createdAt) && age >= 0 && age < 2 * 24 * 60 * 60 * 1000;
       }
 
       async function loadCandidates() {

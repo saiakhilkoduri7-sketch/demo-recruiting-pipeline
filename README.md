@@ -6,6 +6,7 @@ TalentMatch AI is a recruiter-focused candidate matching starter that ingests re
 
 - Resume text extraction from .txt, .md, .csv, .pdf, and .docx files
 - Candidate deduplication using email, phone, and resume fingerprint
+- Candidate directory highlights profiles added in the past two days
 - Skill-based ranking against a job description
 - FastAPI backend with health and job endpoints
 - Simple recruiter dashboard UI
