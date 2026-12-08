@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 from functools import lru_cache
 from threading import Lock
+from time import time
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from typing import Any, Callable, Dict, List
@@ -16,6 +20,11 @@ from app.services import CandidateProfile
 
 logger = logging.getLogger(__name__)
 
+GRAPH_AUDIENCES = {
+    "https://graph.microsoft.com",
+    "00000003-0000-0000-c000-000000000000",
+}
+
 
 def _log_ingest_failure(stage: str, error: Exception) -> None:
     http_status = getattr(error, "code", None)
@@ -27,6 +36,38 @@ def _log_ingest_failure(stage: str, error: Exception) -> None:
         type(error).__name__,
         http_status,
     )
+
+
+def _token_claim_summary(access_token: str) -> tuple[bool, bool, int | None]:
+    try:
+        payload = access_token.split(".")[1]
+        payload += "=" * (-len(payload) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(payload).decode("utf-8"))
+    except (IndexError, ValueError, UnicodeDecodeError, binascii.Error):
+        return False, False, None
+
+    audience = claims.get("aud")
+    audience_is_graph = (
+        audience in GRAPH_AUDIENCES
+        if isinstance(audience, str)
+        else isinstance(audience, list) and bool(GRAPH_AUDIENCES.intersection(audience))
+    )
+    roles = claims.get("roles", [])
+    has_mail_read_role = isinstance(roles, list) and "Mail.Read" in roles
+    expires_at = claims.get("exp")
+    seconds_to_expiry = int(expires_at - time()) if isinstance(expires_at, (int, float)) else None
+    return audience_is_graph, has_mail_read_role, seconds_to_expiry
+
+
+def _graph_error_code(error: HTTPError) -> str:
+    try:
+        payload = json.loads(error.read().decode("utf-8"))
+        code = payload.get("error", {}).get("code", "")
+    except (AttributeError, UnicodeDecodeError, json.JSONDecodeError):
+        return "unavailable"
+    if isinstance(code, str) and code.isascii() and code.replace("_", "").replace("-", "").isalnum():
+        return code[:80]
+    return "unavailable"
 
 
 class GraphTokenError(RuntimeError):
@@ -69,6 +110,38 @@ class GraphMailboxClient:
         self.access_token = access_token
         self.http_get_fn = http_get_fn or self._default_http_get
 
+    def _get(
+        self,
+        path: str,
+        headers: Dict[str, str],
+        operation: str,
+    ) -> Dict[str, Any]:
+        try:
+            return self.http_get_fn(path, headers)
+        except HTTPError as exc:
+            audience_is_graph, has_mail_read_role, seconds_to_expiry = (
+                _token_claim_summary(self.access_token)
+            )
+            logger.error(
+                "Microsoft Graph request rejected operation=%s http_status=%s "
+                "error_code=%s token_audience_is_graph=%s "
+                "token_has_mail_read_role=%s token_seconds_to_expiry=%s",
+                operation,
+                exc.code,
+                _graph_error_code(exc),
+                audience_is_graph,
+                has_mail_read_role,
+                seconds_to_expiry,
+            )
+            raise
+        except Exception as exc:
+            logger.error(
+                "Microsoft Graph request failed operation=%s error_type=%s",
+                operation,
+                type(exc).__name__,
+            )
+            raise
+
     def _default_http_get(self, path: str, headers: Dict[str, str]) -> Dict[str, Any]:
         url = f"https://graph.microsoft.com/v1.0{path}"
         if urlsplit(url).scheme != "https":
@@ -89,7 +162,7 @@ class GraphMailboxClient:
         }
 
         messages_path = f"/users/{mailbox_address}/messages?$top={top}&$filter=isRead%20eq%20false"
-        messages_response = self.http_get_fn(messages_path, headers)
+        messages_response = self._get(messages_path, headers, "unread_messages")
         messages = messages_response.get("value", [])
 
         enriched_messages: List[Dict[str, Any]] = []
@@ -99,10 +172,10 @@ class GraphMailboxClient:
                 continue
 
             message_path = f"/users/{mailbox_address}/messages/{message_id}"
-            enriched_message = self.http_get_fn(message_path, headers)
+            enriched_message = self._get(message_path, headers, "message_details")
 
             attachments_path = f"/users/{mailbox_address}/messages/{message_id}/attachments"
-            attachments_response = self.http_get_fn(attachments_path, headers)
+            attachments_response = self._get(attachments_path, headers, "attachments")
             enriched_message["attachments"] = attachments_response.get("value", [])
             enriched_messages.append(enriched_message)
 

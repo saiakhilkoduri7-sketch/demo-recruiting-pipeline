@@ -1,9 +1,18 @@
+import base64
+import io
+import json
 import logging
+from time import time
+from urllib.error import HTTPError
 
 import pytest
 
 from app.database import CandidateRepository
-from app.graph_mailbox import GraphMailboxClient, extract_candidates_from_messages, ingest_mailbox_candidates
+from app.graph_mailbox import (
+    GraphMailboxClient,
+    extract_candidates_from_messages,
+    ingest_mailbox_candidates,
+)
 
 
 def test_graph_mailbox_client_fetches_enriched_messages():
@@ -125,3 +134,46 @@ def test_ingest_logs_safe_graph_failure_diagnostics(caplog):
     assert "error_type=RuntimeError" in caplog.text
     assert "private mailbox details" not in caplog.text
     assert "private@example.com" not in caplog.text
+
+
+def test_graph_401_logs_safe_operation_and_token_claim_diagnostics(caplog):
+    claims = {
+        "aud": "https://graph.microsoft.com",
+        "roles": ["Mail.Read"],
+        "exp": int(time()) + 3600,
+    }
+    encoded_claims = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    access_token = f"header.{encoded_claims}.signature"
+
+    def reject_request(path, headers):
+        raise HTTPError(
+            "https://graph.microsoft.com/private-mailbox-path",
+            401,
+            "Unauthorized",
+            {},
+            io.BytesIO(
+                json.dumps(
+                    {
+                        "error": {
+                            "code": "InvalidAuthenticationToken",
+                            "message": "sensitive response text",
+                        }
+                    }
+                ).encode(),
+            ),
+        )
+
+    client = GraphMailboxClient(access_token, http_get_fn=reject_request)
+    with caplog.at_level(logging.ERROR, logger="app.graph_mailbox"):
+        with pytest.raises(HTTPError):
+            client.fetch_enriched_messages("private@example.com", top=1)
+
+    assert "operation=unread_messages" in caplog.text
+    assert "http_status=401" in caplog.text
+    assert "error_code=InvalidAuthenticationToken" in caplog.text
+    assert "token_audience_is_graph=True" in caplog.text
+    assert "token_has_mail_read_role=True" in caplog.text
+    assert "private-mailbox-path" not in caplog.text
+    assert "private@example.com" not in caplog.text
+    assert access_token not in caplog.text
+    assert "sensitive response text" not in caplog.text
