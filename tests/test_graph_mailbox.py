@@ -1,3 +1,7 @@
+import logging
+
+import pytest
+
 from app.database import CandidateRepository
 from app.graph_mailbox import GraphMailboxClient, extract_candidates_from_messages, ingest_mailbox_candidates
 
@@ -101,3 +105,23 @@ def test_ingest_mailbox_candidates_persists_resumes(tmp_path):
 
     assert result == {"messages_received": 1, "candidates_stored": 1, "messages_skipped": 0}
     assert repository.list_candidates()[0].id == "candidate-msg-1"
+
+
+def test_ingest_logs_safe_graph_failure_diagnostics(caplog):
+    class FailingClient:
+        def fetch_enriched_messages(self, mailbox_address, top):
+            raise RuntimeError("private mailbox details")
+
+    with caplog.at_level(logging.ERROR, logger="app.graph_mailbox"):
+        with pytest.raises(RuntimeError, match="private mailbox details"):
+            ingest_mailbox_candidates(
+                FailingClient(),
+                CandidateRepository(db_path=":memory:"),
+                "private@example.com",
+                top=1,
+            )
+
+    assert "stage=graph_fetch" in caplog.text
+    assert "error_type=RuntimeError" in caplog.text
+    assert "private mailbox details" not in caplog.text
+    assert "private@example.com" not in caplog.text

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from functools import lru_cache
 from threading import Lock
 from urllib.parse import urlsplit
@@ -12,6 +13,20 @@ import msal
 from app.email_ingestion import process_email_message
 from app.database import CandidateRepository
 from app.services import CandidateProfile
+
+logger = logging.getLogger(__name__)
+
+
+def _log_ingest_failure(stage: str, error: Exception) -> None:
+    http_status = getattr(error, "code", None)
+    if not isinstance(http_status, int):
+        http_status = None
+    logger.error(
+        "Shared mailbox ingest failed at stage=%s error_type=%s http_status=%s",
+        stage,
+        type(error).__name__,
+        http_status,
+    )
 
 
 class GraphTokenError(RuntimeError):
@@ -104,17 +119,31 @@ def ingest_mailbox_candidates(
     mailbox_address: str,
     top: int = 10,
 ) -> Dict[str, int]:
-    messages = client.fetch_enriched_messages(mailbox_address, top=top)
-    candidates = extract_candidates_from_messages(messages)
+    try:
+        messages = client.fetch_enriched_messages(mailbox_address, top=top)
+    except Exception as exc:
+        _log_ingest_failure("graph_fetch", exc)
+        raise
+
+    try:
+        candidates = extract_candidates_from_messages(messages)
+    except Exception as exc:
+        _log_ingest_failure("resume_processing", exc)
+        raise
+
     stored = 0
     skipped = 0
 
-    for candidate in candidates:
-        if not candidate.resume_text.strip():
-            skipped += 1
-            continue
-        repository.save_candidate(candidate)
-        stored += 1
+    try:
+        for candidate in candidates:
+            if not candidate.resume_text.strip():
+                skipped += 1
+                continue
+            repository.save_candidate(candidate)
+            stored += 1
+    except Exception as exc:
+        _log_ingest_failure("database_save", exc)
+        raise
 
     return {
         "messages_received": len(messages),
