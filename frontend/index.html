@@ -613,7 +613,7 @@
           <div class="detail-label">Experience</div><div class="detail-empty">${candidate.experience_years == null ? 'Not specified' : `${escapeHtml(candidate.experience_years)} years`}</div>
           <div class="detail-label">Skills</div><div class="skill-list">${skills.length ? skills.map((skill) => `<span class="skill-tag">${escapeHtml(skill)}</span>`).join('') : '<span class="detail-empty">No skills recorded</span>'}</div>
           <div class="detail-label">Resume preview</div><p class="resume-excerpt">${escapeHtml(resume.slice(0, 750))}${resume.length > 750 ? '...' : ''}</p>
-          ${resumeDownloads ? `<div class="resume-downloads">${resumeDownloads}</div>` : '<div class="detail-empty">Original resume file is not saved. If this candidate came from Gmail, import unread messages again to save the attachment for download.</div>'}`;
+          ${resumeDownloads ? `<div class="resume-downloads">${resumeDownloads}</div>` : '<div class="detail-empty">No downloadable resume file is saved. If this candidate came from email, re-import the still-unread message after enabling attachment downloads.</div>'}`;
       }
 
       function renderCandidates() {

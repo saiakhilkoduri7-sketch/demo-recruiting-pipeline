@@ -114,6 +114,18 @@ def test_ingest_mailbox_candidates_persists_resumes(tmp_path):
 
     assert result == {"messages_received": 1, "candidates_stored": 1, "messages_skipped": 0}
     assert repository.list_candidates()[0].id == "candidate-msg-1"
+    assert repository.list_candidate_resumes("candidate-msg-1") == [
+        {
+            "id": "candidate-msg-1-0",
+            "filename": "resume.txt",
+            "content_type": "text/plain",
+        }
+    ]
+    assert repository.get_candidate_resume("candidate-msg-1", "candidate-msg-1-0") == (
+        "resume.txt",
+        "text/plain",
+        b"Python FastAPI",
+    )
 
 
 def test_ingest_logs_safe_graph_failure_diagnostics(caplog):

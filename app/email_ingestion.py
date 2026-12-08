@@ -9,6 +9,9 @@ from typing import Any, Dict
 from app.demo_pipeline import _extract_resume_text
 from app.services import CandidateProfile
 
+SUPPORTED_RESUME_SUFFIXES = {".pdf", ".docx", ".txt", ".md", ".csv"}
+MAX_EMAIL_ATTACHMENT_BYTES = 10 * 1024 * 1024
+
 
 @dataclass
 class EmailAttachment:
@@ -43,6 +46,32 @@ def extract_resume_text(attachment: Dict[str, Any]) -> str:
                 temp_path.unlink(missing_ok=True)
 
     return decoded_bytes.decode("utf-8", errors="ignore").strip()
+
+
+def extract_resume_attachments(
+    attachments: list[Dict[str, Any]],
+) -> list[tuple[str, str, bytes]]:
+    resumes: list[tuple[str, str, bytes]] = []
+    for attachment in attachments:
+        name = attachment.get("name", "")
+        if not isinstance(name, str) or Path(name).suffix.lower() not in SUPPORTED_RESUME_SUFFIXES:
+            continue
+
+        encoded_content = attachment.get("contentBytes", "")
+        if not isinstance(encoded_content, str) or not encoded_content:
+            continue
+        try:
+            content = base64.b64decode(encoded_content, validate=True)
+        except (ValueError, TypeError):
+            continue
+        if not content or len(content) > MAX_EMAIL_ATTACHMENT_BYTES:
+            continue
+
+        content_type = attachment.get("contentType", "application/octet-stream")
+        if not isinstance(content_type, str) or not content_type:
+            content_type = "application/octet-stream"
+        resumes.append((Path(name).name, content_type, content))
+    return resumes
 
 
 def process_email_message(message: Dict[str, Any]) -> CandidateProfile:

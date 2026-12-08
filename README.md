@@ -106,8 +106,10 @@ decisions. Outlook mailbox variables are only needed when mailbox ingestion is e
 ### Outlook handoff
 
 Agent 1 calls `POST /mailbox/ingest`. The service reads unread
-messages through Microsoft Graph, extracts text from TXT, PDF, and DOCX attachments, and upserts
+messages through Microsoft Graph, extracts text from supported resume attachments, and upserts
 each candidate into the configured database using the message ID as the stable candidate ID.
+Supported original resume files are saved for download in the dashboard. Re-import still-unread
+messages that were processed before attachment downloads were enabled.
 
 ```json
 {

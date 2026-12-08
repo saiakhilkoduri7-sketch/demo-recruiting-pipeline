@@ -9,7 +9,7 @@ from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 from app.database import CandidateRepository
-from app.email_ingestion import process_email_message
+from app.email_ingestion import extract_resume_attachments, process_email_message
 from app.services import CandidateProfile
 
 GMAIL_API_ROOT = "https://gmail.googleapis.com/gmail/v1"
@@ -167,23 +167,7 @@ def ingest_gmail_candidates(
     skipped = 0
     for message in messages:
         candidate: CandidateProfile = process_email_message(message)
-        resumes: list[tuple[str, str, bytes]] = []
-        for attachment in message.get("attachments", []):
-            try:
-                content = base64.b64decode(
-                    attachment.get("contentBytes", ""),
-                    validate=True,
-                )
-            except (ValueError, TypeError):
-                continue
-            if content and len(content) <= 10 * 1024 * 1024:
-                resumes.append(
-                    (
-                        Path(attachment.get("name", "resume")).name,
-                        attachment.get("contentType", "application/octet-stream"),
-                        content,
-                    )
-                )
+        resumes = extract_resume_attachments(message.get("attachments", []))
         if not candidate.resume_text.strip() or not resumes:
             skipped += 1
             continue

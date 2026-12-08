@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, List
 
 import msal
 
-from app.email_ingestion import process_email_message
+from app.email_ingestion import extract_resume_attachments, process_email_message
 from app.database import CandidateRepository
 from app.services import CandidateProfile
 
@@ -208,11 +208,12 @@ def ingest_mailbox_candidates(
     skipped = 0
 
     try:
-        for candidate in candidates:
+        for message, candidate in zip(messages, candidates):
             if not candidate.resume_text.strip():
                 skipped += 1
                 continue
-            repository.save_candidate(candidate)
+            resumes = extract_resume_attachments(message.get("attachments", []))
+            repository.save_candidate(candidate, resumes=resumes)
             stored += 1
     except Exception as exc:
         _log_ingest_failure("database_save", exc)
